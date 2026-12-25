@@ -70,6 +70,7 @@ public class AlertListener extends NotificationListenerService {
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         Notification.Builder b = new Notification.Builder(c, "ask")
                 .setSmallIcon(R.drawable.ic_stat)
+                .setColor(c.getColor(R.color.hero))
                 .setContentTitle(MainActivity.title(e))
                 .setContentText("What was this? Tap for more choices or a note.")
                 .setContentIntent(PendingIntent.getActivity(c, id, open, flags))

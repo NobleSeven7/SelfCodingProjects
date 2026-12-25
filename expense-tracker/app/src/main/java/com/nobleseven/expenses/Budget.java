@@ -26,6 +26,11 @@ class Budget {
         return !name.equals(INCOME) && !name.equals(C1_DAY);
     }
 
+    static boolean isSubscription(String name) {
+        return isLine(name) && !name.equals(Alert.FUEL) && !name.equals(Alert.C1)
+                && !name.equals(Alert.KFC) && !name.equals(Alert.GYM);
+    }
+
     /** Which budget line an expense belongs to. Subscriptions are told apart by the place name. */
     static String lineFor(String category, String place) {
         if (!category.equals(Alert.SUBSCRIPTIONS)) return category;
