@@ -3,17 +3,18 @@ package com.nobleseven.expenses;
 import android.app.DatePickerDialog;
 import android.app.Dialog;
 import android.app.NotificationManager;
+import android.os.Build;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -33,6 +34,7 @@ class Sheets {
     private final Db db;
     private final Ui ui;
     private Dialog open;
+    private ScrollView scroll;
 
     Sheets(MainActivity a, Db db, Ui ui) {
         this.a = a;
@@ -42,14 +44,25 @@ class Sheets {
 
     /** Opens an empty panel with a title, and returns the box to fill. */
     private LinearLayout sheet(String title) {
-        close();
         LinearLayout box = ui.column();
         box.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(20));
+        box.setClipToPadding(false);
+        if (Build.VERSION.SDK_INT >= 28) box.setAccessibilityPaneTitle(title);
         LinearLayout header = ui.row();
         header.addView(ui.heading(title), Ui.stretch());
         header.addView(ui.iconButton(R.drawable.ic_close, "Close", ui.color(R.color.ink), v -> close()));
-        box.addView(header);
-        ScrollView scroll = new ScrollView(a);
+        box.addView(header, ui.toEdge());
+
+        // Going from one panel to the next swaps what is inside, so nothing slides away and back.
+        if (open != null && open.isShowing()) {
+            a.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(scroll.getWindowToken(), 0);
+            scroll.removeAllViews();
+            scroll.addView(box);
+            scroll.scrollTo(0, 0);
+            ui.fadeIn(box);
+            return box;
+        }
+        scroll = new ScrollView(a);
         scroll.setBackground(ui.shape(ui.color(R.color.sheet), 28));
         scroll.setClipToOutline(true);
         scroll.addView(box);
@@ -65,7 +78,7 @@ class Sheets {
         return box;
     }
 
-    private void close() {
+    void close() {
         if (open != null) open.dismiss();
         open = null;
     }
@@ -135,8 +148,9 @@ class Sheets {
             TextView change = ui.text("Change amount, place or date", 15, ui.color(R.color.c1), Ui.BOLD);
             change.setGravity(Gravity.CENTER_VERTICAL);
             change.setMinHeight(ui.dp(48));
-            change.setOnClickListener(v -> {
+            ui.tappable(change, 0, 12, v -> {
                 details.setVisibility(View.VISIBLE);
+                ui.fadeIn(details);
                 change.setVisibility(View.GONE);
             });
             box.addView(change);
@@ -171,12 +185,12 @@ class Sheets {
         while (tiles.size() % 3 != 0) tiles.add(new View(a));
         for (int i = 0; i < tiles.size(); i += 3) {
             LinearLayout line = ui.row();
-            for (View tile : tiles.subList(i, i + 3)) {
+            for (int k = i; k < i + 3; k++) {
                 LinearLayout.LayoutParams p = Ui.stretch();
-                p.setMargins(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3));
-                line.addView(tile, p);
+                if (k > i) p.setMarginStart(ui.dp(8));
+                line.addView(tiles.get(k), p);
             }
-            box.addView(line, ui.topMargin(3));
+            box.addView(line, ui.topMargin(8));
         }
 
         if (fromBank) {
@@ -188,9 +202,13 @@ class Sheets {
             }), gap);
             box.addView(ui.menuItem(R.drawable.ic_block, "Not an expense", "Takes it out of your totals", v -> finish(e, Alert.IGNORED)));
         } else if (e.id != 0) {
-            box.addView(ui.menuItem(R.drawable.ic_delete, "Delete", "Removes this payment for good", v -> {
+            box.addView(ui.menuItem(R.drawable.ic_delete, "Delete", "Removes this payment", v -> {
                 close();
                 db.delete(e);
+                a.message("Payment deleted", () -> {
+                    e.id = 0;
+                    db.save(e);
+                });
             }), ui.topMargin(14));
         }
     }
@@ -213,9 +231,17 @@ class Sheets {
     }
 
     private void finish(Db.Entry e, String category) {
+        Db.Entry before = e.id == 0 ? null : db.find(e.id);
         e.category = category;
         close();
         db.save(e);
+        String done = category.equals(Alert.IGNORED) ? "Not counted as an expense"
+                : category.equals(Alert.TRANSFER) ? "Not counted, it's a transfer"
+                : MainActivity.money(e.paisa) + " saved to " + category;
+        a.message(done, () -> {
+            if (before == null) db.delete(e);
+            else db.save(before);
+        });
         a.getSystemService(NotificationManager.class).cancel((int) e.id);
     }
 
@@ -282,11 +308,18 @@ class Sheets {
                 categories();
             }
         }), ui.topMargin(18));
-        if (old != null) box.addView(ui.menuItem(R.drawable.ic_delete, "Remove category", "Its payments move to Other", v -> {
-            db.removeCategory(old);
+        if (old != null) box.addView(ui.menuItem(R.drawable.ic_delete, "Remove category", "Its payments move to Other", v -> removeCategory(old)), ui.topMargin(10));
+    }
+
+    private void removeCategory(String name) {
+        LinearLayout box = sheet("Remove " + name + "?");
+        box.addView(ui.body("Its payments move to Other. This can't be undone."));
+        box.addView(ui.primary("Remove " + name, v -> {
+            db.removeCategory(name);
             a.refresh();
             categories();
-        }), ui.topMargin(10));
+        }), ui.topMargin(18));
+        box.addView(ui.secondary("Keep it", v -> category(name, null)));
     }
 
     // ---- Settings ----
@@ -310,6 +343,7 @@ class Sheets {
         box.addView(ui.primary("Save accounts", v -> {
             db.setOwnAccounts(own.getText().toString());
             close();
+            a.message("Accounts saved", null);
         }), ui.topMargin(18));
     }
 
@@ -337,6 +371,7 @@ class Sheets {
             }
             close();
             a.refresh();
+            a.message("Budget saved", null);
         }), ui.topMargin(20));
     }
 
@@ -414,7 +449,7 @@ class Sheets {
                 String result = e == null ? "Skipped: a login code, or already recorded"
                         : e.category.equals(Alert.ASK) ? "Read as " + MainActivity.title(e) + ". Now choose what it was."
                         : "Read as " + MainActivity.title(e) + ". Marked " + e.category + ".";
-                Toast.makeText(a, result, Toast.LENGTH_LONG).show();
+                a.message(result, null);
             }));
     }
 }
