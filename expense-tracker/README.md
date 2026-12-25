@@ -2,10 +2,10 @@
 
 A small personal Android app that reads payment alerts from Easypaisa, Askari and SadaPay and asks what each payment was for.
 
-- **C1**: Rs 350 a day. What you don't spend, or overspend, carries to the next day. It resets on the 1st.
-- **KFC**: shows whether this Friday's visit is used.
-- **Fuel** (limit Rs 23,000), **Other** and **Subscriptions**: monthly totals.
-- SadaPay card payments are marked Subscriptions without asking.
+- **C1**: Rs 350 is added Monday to Thursday. What you don't spend, or overspend, carries over. It resets on the 1st. Mark holidays under **Days off**.
+- **KFC**: shows whether this Friday's visit is used, and how many weeks in a row you kept KFC to Fridays.
+- **Month**: spending against each budget line, and where the money went. Change the amounts under **Edit budget**.
+- SadaPay card payments are marked Subscriptions without asking, and go to the matching line (Claude, Proton and so on) by place name.
 - Payments to your own accounts are skipped. If the app isn't sure, it asks.
 
 Everything stays on the phone. The app has no internet permission and is left out of Google backup, so **uninstalling it deletes the data**.
@@ -35,7 +35,8 @@ A notification should ask what it was. Tap **C1**, and C1 should drop by Rs 280.
 
 | File (in `app/src/main/java/com/nobleseven/expenses`) | What it does |
 |---|---|
-| `Rules.java` | The limits: 350 a day and 23,000 a month |
+| `Rules.java` | The C1 and KFC rules |
+| `Budget.java` | The budget lines and which subscription goes where |
 | `Alert.java` | Reads the amount, place and type from alert text |
 | `AlertListener.java` | Receives notifications and asks about them |
 | `PresetReceiver.java` | Handles the buttons on the notification |

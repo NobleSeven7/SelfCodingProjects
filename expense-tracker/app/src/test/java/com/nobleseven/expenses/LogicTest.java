@@ -3,6 +3,9 @@ package com.nobleseven.expenses;
 import static org.junit.Assert.*;
 
 import java.time.LocalDate;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.Test;
 
 /** Names and account numbers here are made up. */
@@ -57,12 +60,34 @@ public class LogicTest {
     }
 
     @Test public void c1CarriesOverAndResets() {
-        LocalDate installed = LocalDate.of(2026, 12, 25), d26 = LocalDate.of(2026, 12, 26), jan1 = LocalDate.of(2027, 1, 1);
-        assertEquals(installed, Rules.c1Start(d26, installed));
-        assertEquals(420_00, Rules.c1Left(d26, installed, 280_00));   // 70 under yesterday
-        assertEquals(-50_00, Rules.c1Left(d26, installed, 750_00));   // overspent
-        assertEquals(jan1, Rules.c1Start(jan1, installed));
-        assertEquals(350_00, Rules.c1Left(jan1, jan1, 0));            // reset
+        LocalDate mon = LocalDate.of(2027, 1, 4), tue = mon.plusDays(1), jan1 = LocalDate.of(2027, 1, 1);
+        Set<String> none = new HashSet<>();
+        assertEquals(420_00, Rules.c1Left(tue, mon, 350_00, none, 280_00));   // 70 under on Monday
+        assertEquals(-50_00, Rules.c1Left(tue, mon, 350_00, none, 750_00));   // overspent
+        assertEquals(4 * 350_00, Rules.c1Left(mon.plusDays(6), mon, 350_00, none, 0)); // Friday to Sunday add nothing
+        assertEquals(350_00, Rules.c1Left(tue, mon, 350_00, Collections.singleton("2027-01-04"), 0)); // a day off
+        assertEquals(0, Rules.c1Left(jan1, Rules.c1Start(jan1, LocalDate.of(2026, 12, 25)), 350_00, none, 0)); // reset
+        assertEquals(tue, Rules.c1Start(tue.plusDays(3), tue));               // installed mid-month
+    }
+
+    @Test public void kfcStreak() {
+        LocalDate installed = LocalDate.of(2026, 12, 25), today = LocalDate.of(2027, 1, 13); // a Wednesday
+        Set<LocalDate> days = new HashSet<>();
+        days.add(LocalDate.of(2027, 1, 1));                                     // a Friday, allowed
+        assertEquals(3, Rules.kfcStreak(today, installed, days));
+        days.add(LocalDate.of(2026, 12, 30));                                   // a Wednesday breaks that week
+        assertEquals(1, Rules.kfcStreak(today, installed, days));
+        days.add(today);
+        assertEquals(0, Rules.kfcStreak(today, installed, days));
+    }
+
+    @Test public void subscriptionsGoToTheirBudgetLine() {
+        assertEquals("Claude", Budget.lineFor("Subscriptions", "Claude By Anth"));
+        assertEquals("Proton", Budget.lineFor("Subscriptions", "Proton Vpn Sec Google Play"));
+        assertEquals("YT Premium", Budget.lineFor("Subscriptions", "YouTube"));
+        assertEquals("Google", Budget.lineFor("Subscriptions", "Google"));
+        assertEquals("Other subscriptions", Budget.lineFor("Subscriptions", "Spotify"));
+        assertEquals("Fuel", Budget.lineFor("Fuel", "Google"));
     }
 
     @Test public void friday() {

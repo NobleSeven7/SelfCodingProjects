@@ -71,7 +71,7 @@ public class AlertListener extends NotificationListenerService {
         Notification.Builder b = new Notification.Builder(c, "ask")
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(MainActivity.title(e))
-                .setContentText("What was this? Tap for Other, a note or a transfer.")
+                .setContentText("What was this? Tap for more choices or a note.")
                 .setContentIntent(PendingIntent.getActivity(c, id, open, flags))
                 .setAutoCancel(true);
         // Android shows at most three buttons. They need an amount to be useful.

@@ -28,7 +28,14 @@ import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 
 /** The only screen. It is rebuilt from the database whenever something changes. */
 public class MainActivity extends Activity {
@@ -77,7 +84,7 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         page.removeAllViews();
-        LocalDate today = LocalDate.now(), tomorrow = today.plusDays(1);
+        LocalDate today = LocalDate.now();
 
         if (!canReadNotifications()) {
             LinearLayout card = card();
@@ -93,23 +100,8 @@ public class MainActivity extends Activity {
             for (Db.Entry e : waiting) card.addView(row(e));
         }
 
-        LocalDate start = Rules.c1Start(today, db.installed());
-        long left = Rules.c1Left(today, start, db.total(Alert.C1, start, tomorrow));
-        long spentToday = db.total(Alert.C1, today, tomorrow);
-        long carried = left + spentToday - Rules.C1_PER_DAY;
-        LinearLayout c1 = card();
-        c1.addView(text("C1 today", 14, GREY, false));
-        c1.addView(text(money(Math.abs(left)) + (left < 0 ? " over" : " left"), 32, left < 0 ? RED : GREEN, true));
-        c1.addView(text(money(Rules.C1_PER_DAY) + " a day, "
-                + (carried < 0 ? money(-carried) + " overspent before today" : money(carried) + " carried over")
-                + ", " + money(spentToday) + " spent today", 14, GREY, false));
-
-        LocalDate friday = Rules.thisFriday(today);
-        boolean used = false;
-        for (Db.Entry e : db.expenses(friday, friday.plusDays(1))) used |= e.category.equals(Alert.KFC);
-        LinearLayout kfc = card();
-        kfc.addView(text("KFC, " + DAY.format(friday), 14, GREY, false));
-        kfc.addView(text(used ? "Visit used" : "Visit not used", 24, used ? RED : GREEN, true));
+        showC1(today);
+        showKfc(today);
 
         page.addView(button("Add an expense", v -> {
             Db.Entry e = new Db.Entry();
@@ -120,7 +112,38 @@ public class MainActivity extends Activity {
         showMonth();
 
         page.addView(button("Recent bank alerts", v -> showAlerts()));
+        page.addView(button("Edit budget", v -> editBudget()));
         page.addView(button("My own accounts", v -> editOwnAccounts()));
+    }
+
+    private void showC1(LocalDate today) {
+        LocalDate start = Rules.c1Start(today, db.installed()), tomorrow = today.plusDays(1);
+        long perDay = db.budget(Budget.C1_DAY), added = Rules.isC1Day(today, db.daysOff()) ? perDay : 0;
+        long left = Rules.c1Left(today, start, perDay, db.daysOff(), db.total(Alert.C1, start, tomorrow));
+        long spentToday = db.total(Alert.C1, today, tomorrow);
+        long carried = left + spentToday - added;
+        LinearLayout card = card();
+        card.addView(text("C1 today", 14, GREY, false));
+        card.addView(text(money(Math.abs(left)) + (left < 0 ? " over" : " left"), 32, left < 0 ? RED : GREEN, true));
+        card.addView(text((added > 0 ? money(added) + " added today" : "Nothing added today (no uni)") + ", "
+                + (carried < 0 ? money(-carried) + " overspent before" : money(carried) + " carried over")
+                + ", " + money(spentToday) + " spent today", 14, GREY, false));
+        card.addView(button("Days off", v -> editDaysOff()));
+    }
+
+    private void showKfc(LocalDate today) {
+        LocalDate friday = Rules.thisFriday(today);
+        Set<LocalDate> days = new HashSet<>();
+        for (Db.Entry e : db.expenses(LocalDate.of(2000, 1, 1), today.plusDays(1)))
+            if (e.category.equals(Alert.KFC)) days.add(e.date());
+        boolean used = days.contains(friday);
+        LinearLayout card = card();
+        card.addView(text("KFC, " + DAY.format(friday), 14, GREY, false));
+        card.addView(text(used ? "Visit used" : "Visit not used", 24, used ? RED : GREEN, true));
+        int weeks = Rules.kfcStreak(today, db.installed(), days);
+        card.addView(text(!Rules.keptToFriday(friday, days) ? "You went on another day this week, so the streak is back to 0."
+                : weeks == 0 ? "Keep to Friday this week to start a streak."
+                : weeks + (weeks == 1 ? " week" : " weeks in a row") + " kept to Fridays", 14, GREY, false));
     }
 
     private void showMonth() {
@@ -129,29 +152,57 @@ public class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.addView(arrow("‹", "Previous month", -1));
-        TextView name = text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), 18, INK, true);
-        name.setGravity(Gravity.CENTER);
-        header.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView monthName = text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), 18, INK, true);
+        monthName.setGravity(Gravity.CENTER);
+        header.addView(monthName, new LinearLayout.LayoutParams(0, -2, 1));
         header.addView(arrow("›", "Next month", 1));
         card.addView(header);
 
-        long fuel = db.total(Alert.FUEL, from, to), fuelLeft = Rules.FUEL_PER_MONTH - fuel;
-        card.addView(line("Fuel", money(fuel) + " of " + money(Rules.FUEL_PER_MONTH), INK));
-        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax((int) (Rules.FUEL_PER_MONTH / 100));
-        bar.setProgress((int) (fuel / 100));
-        bar.setProgressTintList(ColorStateList.valueOf(fuelLeft < 0 ? RED : GREEN));
-        card.addView(bar);
-        card.addView(text(money(Math.abs(fuelLeft)) + (fuelLeft < 0 ? " over the limit" : " left"), 14,
-                fuelLeft < 0 ? RED : GREY, false));
-        for (String c : new String[]{Alert.OTHER, Alert.C1, Alert.KFC, Alert.SUBSCRIPTIONS})
-            card.addView(line(c, money(db.total(c, from, to)), INK));
-
         List<Db.Entry> list = db.expenses(from, to);
+        long total = 0;
+        Map<String, Long> spent = new HashMap<>(), places = new HashMap<>();
+        for (Db.Entry e : list) {
+            total += e.paisa;
+            spent.merge(Budget.lineFor(e.category, e.place), e.paisa, Long::sum);
+            places.merge(e.place.isEmpty() ? "No place given" : e.place.toUpperCase(), e.paisa, Long::sum);
+        }
+
+        long spare = db.budget(Budget.INCOME);
+        for (String name : Budget.DEFAULTS.keySet()) if (Budget.isLine(name)) spare -= db.budget(name);
+        budgetLine(card, "Total", total, db.budget(Budget.INCOME));
+        for (String name : Budget.DEFAULTS.keySet())
+            if (Budget.isLine(name)) budgetLine(card, name, spent.getOrDefault(name, 0L), db.budget(name));
+        budgetLine(card, "Other (from spare)", spent.getOrDefault(Alert.OTHER, 0L), spare);
+        if (spent.containsKey(Budget.OTHER_SUBSCRIPTIONS))
+            budgetLine(card, Budget.OTHER_SUBSCRIPTIONS, spent.get(Budget.OTHER_SUBSCRIPTIONS), 0);
+
+        if (!places.isEmpty()) {
+            LinearLayout where = card();
+            where.addView(text("Where it went", 18, INK, true));
+            List<String> names = new ArrayList<>(places.keySet());
+            names.sort((x, y) -> Long.compare(places.get(y), places.get(x)));
+            for (String name : names) where.addView(line(name, money(places.get(name)), INK));
+        }
+
         LinearLayout entries = card();
         entries.addView(text("Expenses", 18, INK, true));
         if (list.isEmpty()) entries.addView(text("Nothing recorded this month.", 14, GREY, false));
         for (Db.Entry e : list) entries.addView(row(e));
+    }
+
+    /** Spent against budget, with a bar that turns red when it is over. */
+    private void budgetLine(LinearLayout card, String name, long spent, long budget) {
+        long left = budget - spent;
+        int color = left < 0 ? RED : INK;
+        View line = line(name, money(spent) + " of " + money(budget), color);
+        line.setPadding(0, dp(10), 0, 0);
+        card.addView(line);
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax((int) Math.max(1, budget / 100));
+        bar.setProgress((int) (spent / 100));
+        bar.setProgressTintList(ColorStateList.valueOf(left < 0 ? RED : GREEN));
+        card.addView(bar);
+        card.addView(text(money(Math.abs(left)) + (left < 0 ? " over" : " left"), 13, left < 0 ? RED : GREY, false));
     }
 
     private Button arrow(String symbol, String description, int step) {
@@ -187,10 +238,10 @@ public class MainActivity extends Activity {
         box.setPadding(dp(20), dp(12), dp(20), dp(8));
         if (!e.raw.isEmpty()) box.addView(text(e.raw, 13, GREY, false));
 
-        EditText amount = field(box, "Amount in rupees", e.paisa == 0 ? "" : money(e.paisa).substring(3).replace(",", ""),
+        EditText amount = field(box, "Amount in rupees", e.paisa == 0 ? "" : plain(e.paisa),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         EditText place = field(box, "Place", e.place, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        EditText note = field(box, "Note (optional)", e.note, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        EditText note = field(box, "What I got (optional)", e.note, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
 
         long[] time = {e.time};
         Button date = button("Date: " + DAY.format(e.date()), null);
@@ -207,7 +258,7 @@ public class MainActivity extends Activity {
         box.addView(date);
 
         box.addView(text("Tap one to save", 14, GREY, false));
-        String[][] rows = {{Alert.C1, Alert.KFC}, {Alert.FUEL, Alert.OTHER}, {Alert.SUBSCRIPTIONS}};
+        String[][] rows = {{Alert.C1, Alert.KFC}, {Alert.FUEL, Alert.SUBSCRIPTIONS}, {Alert.GYM, Alert.OTHER}};
         for (String[] names : rows) {
             LinearLayout line = new LinearLayout(this);
             for (String name : names) line.addView(button(name, v -> {
@@ -263,6 +314,63 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Just this once", null));
     }
 
+    private void editBudget() {
+        LinearLayout box = column();
+        box.setPadding(dp(20), dp(12), dp(20), dp(8));
+        box.addView(text("Rupees a month, except C1 per day. Whatever is left of your income is the spare.", 14, GREY, false));
+        Map<String, EditText> fields = new LinkedHashMap<>();
+        for (String name : Budget.DEFAULTS.keySet()) {
+            box.addView(text(name, 14, INK, true));
+            fields.put(name, field(box, name, plain(db.budget(name)), InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL));
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        show(new AlertDialog.Builder(this).setTitle("Edit budget").setView(scroll)
+                .setPositiveButton("Save", (d, w) -> {
+                    for (String name : fields.keySet()) {
+                        String typed = fields.get(name).getText().toString().trim();
+                        if (!typed.isEmpty()) db.setBudget(name, Alert.toPaisa(typed));
+                    }
+                    refresh();
+                })
+                .setNegativeButton("Close", null));
+    }
+
+    /** Holidays and breaks, when C1 adds nothing. */
+    private void editDaysOff() {
+        LocalDate today = LocalDate.now();
+        Set<String> off = db.daysOff();
+        StringBuilder list = new StringBuilder();
+        for (String day : off) {
+            LocalDate d = LocalDate.parse(day);
+            if (!d.isBefore(today.withDayOfMonth(1))) list.append("\n").append(DAY.format(d));
+        }
+        show(new AlertDialog.Builder(this).setTitle("Days off")
+                .setMessage("C1 adds nothing on these days. Fridays and weekends are already left out.\n"
+                        + (list.length() == 0 ? "\nNone from this month on." : list))
+                .setPositiveButton("Add days", (d, w) -> pickDay("First day off", today, first ->
+                        pickDay("Last day off", first, last -> {
+                            for (LocalDate x = first; !x.isAfter(last); x = x.plusDays(1))
+                                if (Rules.isC1Day(x, off)) off.add(x.toString());
+                            db.setDaysOff(off);
+                            refresh();
+                        })))
+                .setNeutralButton("Remove all", (d, w) -> {
+                    // Only this month and later, so that past months stay as they were.
+                    off.removeIf(x -> !LocalDate.parse(x).isBefore(today.withDayOfMonth(1)));
+                    db.setDaysOff(off);
+                    refresh();
+                })
+                .setNegativeButton("Close", null));
+    }
+
+    private void pickDay(String title, LocalDate start, Consumer<LocalDate> then) {
+        DatePickerDialog picker = new DatePickerDialog(this, (p, y, m, day) -> then.accept(LocalDate.of(y, m + 1, day)),
+                start.getYear(), start.getMonthValue() - 1, start.getDayOfMonth());
+        picker.setMessage(title);
+        picker.show();
+    }
+
     private void editOwnAccounts() {
         LinearLayout box = column();
         box.setPadding(dp(20), dp(12), dp(20), dp(8));
@@ -314,9 +422,13 @@ public class MainActivity extends Activity {
     // ---- Small helpers ----
 
     static String money(long paisa) {
+        if (paisa < 0) return "-" + money(-paisa);
         String s = String.format(java.util.Locale.US, "Rs %,d", paisa / 100);
         return paisa % 100 == 0 ? s : s + String.format(java.util.Locale.US, ".%02d", paisa % 100);
     }
+
+    /** The amount as a person would type it, such as 1500.50. */
+    static String plain(long paisa) { return money(paisa).replace("Rs ", "").replace(",", ""); }
 
     static String title(Db.Entry e) {
         String amount = e.paisa == 0 ? "Payment" : money(e.paisa);

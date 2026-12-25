@@ -11,6 +11,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 /** All data: one table on the phone holding every expense and every bank alert. */
 class Db extends SQLiteOpenHelper {
@@ -50,6 +52,14 @@ class Db extends SQLiteOpenHelper {
     LocalDate installed() { return LocalDate.parse(prefs.getString("installed", null)); }
     String ownAccounts() { return prefs.getString("own", ""); }
     void setOwnAccounts(String s) { prefs.edit().putString("own", s.trim()).apply(); }
+
+    /** A budget amount in paisa. */
+    long budget(String name) { return prefs.getLong("budget " + name, Budget.DEFAULTS.get(name) * 100L); }
+    void setBudget(String name, long paisa) { prefs.edit().putLong("budget " + name, paisa).apply(); }
+
+    /** Days without uni, as dates like 2027-01-05. */
+    Set<String> daysOff() { return new TreeSet<>(prefs.getStringSet("daysOff", new TreeSet<>())); }
+    void setDaysOff(Set<String> days) { prefs.edit().putStringSet("daysOff", days).apply(); }
 
     void save(Entry e) {
         ContentValues v = new ContentValues();

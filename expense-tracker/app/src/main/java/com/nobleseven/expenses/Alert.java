@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 /** Turns the text of one bank alert into an amount, a place and a category. */
 class Alert {
     static final String ASK = "?", C1 = "C1", KFC = "KFC", FUEL = "Fuel", OTHER = "Other",
-            SUBSCRIPTIONS = "Subscriptions", TRANSFER = "Transfer", IGNORED = "Ignored";
+            SUBSCRIPTIONS = "Subscriptions", GYM = "Gym", TRANSFER = "Transfer", IGNORED = "Ignored";
 
     long paisa;          // 0 when no amount was found
     String place = "";
