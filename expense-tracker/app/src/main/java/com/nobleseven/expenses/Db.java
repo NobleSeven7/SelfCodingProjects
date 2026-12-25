@@ -54,8 +54,47 @@ class Db extends SQLiteOpenHelper {
     void setOwnAccounts(String s) { prefs.edit().putString("own", s.trim()).apply(); }
 
     /** A budget amount in paisa. */
-    long budget(String name) { return prefs.getLong("budget " + name, Budget.DEFAULTS.get(name) * 100L); }
+    long budget(String name) { return prefs.getLong("budget " + name, Budget.DEFAULTS.getOrDefault(name, 0) * 100L); }
     void setBudget(String name, long paisa) { prefs.edit().putLong("budget " + name, paisa).apply(); }
+
+    /** Categories I added myself, in the order I added them. */
+    List<String> myCategories() {
+        List<String> list = new ArrayList<>();
+        for (String s : prefs.getString("categories", "").split("\n")) if (!s.isEmpty()) list.add(s);
+        return list;
+    }
+
+    /** Adds a category (from is null), or renames one and all its payments. */
+    void saveCategory(String from, String to, long budget) {
+        List<String> list = myCategories();
+        if (from == null) list.add(to);
+        else list.set(list.indexOf(from), to);
+        prefs.edit().putString("categories", String.join("\n", list)).remove("budget " + from).apply();
+        setBudget(to, budget);
+        if (from != null) movePayments(from, to);
+    }
+
+    /** Removes a category. Its payments are kept, under Other. */
+    void removeCategory(String name) {
+        List<String> list = myCategories();
+        list.remove(name);
+        prefs.edit().putString("categories", String.join("\n", list)).remove("budget " + name).apply();
+        movePayments(name, Alert.OTHER);
+    }
+
+    private void movePayments(String from, String to) {
+        ContentValues v = new ContentValues();
+        v.put("category", to);
+        getWritableDatabase().update("entry", v, "category=?", new String[]{from});
+        if (onChange != null) onChange.run();
+    }
+
+    /** Every budget line, mine included. */
+    List<String> budgetNames() {
+        List<String> names = new ArrayList<>(Budget.DEFAULTS.keySet());
+        names.addAll(myCategories());
+        return names;
+    }
 
     /** "Light", "Dark" or "Same as phone". */
     String appearance() { return prefs.getString("appearance", "Same as phone"); }
