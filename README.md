@@ -2,6 +2,12 @@
 
 Just creating things using Claude Code (or any other agents if I get access to them in the future).
 
+## Apps
+
+### expense-tracker
+
+A small Android app that reads Easypaisa, Askari and SadaPay payment alerts and tracks spending on the phone. See [expense-tracker](expense-tracker/README.md) for install and test steps.
+
 ## Mods
 
 ### usage-gauges
