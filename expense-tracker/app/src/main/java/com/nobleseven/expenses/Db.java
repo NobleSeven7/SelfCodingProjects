@@ -57,6 +57,10 @@ class Db extends SQLiteOpenHelper {
     long budget(String name) { return prefs.getLong("budget " + name, Budget.DEFAULTS.get(name) * 100L); }
     void setBudget(String name, long paisa) { prefs.edit().putLong("budget " + name, paisa).apply(); }
 
+    /** "Light", "Dark" or "Same as phone". */
+    String appearance() { return prefs.getString("appearance", "Same as phone"); }
+    void setAppearance(String s) { prefs.edit().putString("appearance", s).apply(); }
+
     /** Days without uni, as dates like 2027-01-05. */
     Set<String> daysOff() { return new TreeSet<>(prefs.getStringSet("daysOff", new TreeSet<>())); }
     void setDaysOff(Set<String> days) { prefs.edit().putStringSet("daysOff", days).apply(); }

@@ -17,8 +17,8 @@
     <color name="on_ask">#3A2A00</color>
 
     <!-- The top panel: blue while C1 is fine, red when it is overspent. -->
-    <color name="hero">#1D3F9E</color>
+    <color name="hero">#1B3577</color>
     <!-- Main buttons. -->
-    <color name="action">#1D3F9E</color>
-    <color name="hero_over">#9B231E</color>
+    <color name="action">#3A62C9</color>
+    <color name="hero_over">#7E211D</color>
 </resources>

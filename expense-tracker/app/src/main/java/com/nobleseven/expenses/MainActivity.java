@@ -3,7 +3,9 @@ package com.nobleseven.expenses;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -40,6 +42,16 @@ public class MainActivity extends Activity {
     private int tab = 0;
     private boolean showSubscriptions = false;
 
+    /** Uses the light or dark colours chosen in the menu, whatever the phone is set to. */
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        String choice = Db.get(base).appearance();
+        if (choice.equals("Same as phone")) return;
+        Configuration c = new Configuration();
+        c.uiMode = choice.equals("Dark") ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
+        applyOverrideConfiguration(c);
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         db = Db.get(this);
@@ -57,7 +69,11 @@ public class MainActivity extends Activity {
         bottom.setPadding(ui.dp(20), 0, ui.dp(20), ui.dp(12));
         bottom.addView(ui.primary("Add expense", v -> sheets.newPayment()));
         screen.addView(bottom);
+        screen.setBackgroundColor(ui.color(R.color.page));
         setContentView(screen);
+        getWindow().setNavigationBarColor(ui.color(R.color.page));
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        if (!dark) screen.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
 
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         if (state == null) openFromNotification(getIntent());

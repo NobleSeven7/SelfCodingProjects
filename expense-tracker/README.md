@@ -5,6 +5,7 @@ A small personal Android app that reads payment alerts from Easypaisa, Askari an
 - **C1**: Rs 350 is added Monday to Thursday. What you don't spend, or overspend, carries over. It resets on the 1st. Mark holidays under **Days off** in the menu.
 - **KFC**: shows whether this Friday's visit is used, and how many weeks in a row you kept KFC to Fridays.
 - **Month**: spending against each budget line, and where the money went. Change the amounts under **Edit budget**.
+- Light and dark modes: pick one under **Light or dark** in the menu, or let it follow the phone.
 - SadaPay card payments are marked Subscriptions without asking, and go to the matching line (Claude, Proton and so on) by place name.
 - Payments to your own accounts are skipped. If the app isn't sure, it asks.
 

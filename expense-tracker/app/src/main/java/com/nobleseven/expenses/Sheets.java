@@ -73,6 +73,21 @@ class Sheets {
         box.addView(ui.menuItem(R.drawable.ic_edit, "Edit budget", "Your income and what each line gets", v -> budget()));
         box.addView(ui.menuItem(R.drawable.ic_wallet, "My own accounts", "Transfers to these aren't counted", v -> ownAccounts()));
         box.addView(ui.menuItem(R.drawable.ic_alerts, "Recent bank alerts", "What came in and how it was read", v -> alerts()));
+        box.addView(ui.menuItem(R.drawable.ic_appearance, "Light or dark", db.appearance(), v -> appearance()));
+    }
+
+    private void appearance() {
+        LinearLayout box = sheet("Light or dark");
+        String[] choices = {"Light", "Dark", "Same as phone"};
+        int[] icons = {R.drawable.ic_light, R.drawable.ic_dark, R.drawable.ic_phone};
+        for (int i = 0; i < choices.length; i++) {
+            String choice = choices[i];
+            box.addView(ui.menuItem(icons[i], choice, choice.equals(db.appearance()) ? "In use" : "", v -> {
+                db.setAppearance(choice);
+                close();
+                a.recreate();
+            }));
+        }
     }
 
     // ---- One payment ----
