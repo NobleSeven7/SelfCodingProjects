@@ -111,8 +111,15 @@ class Ui {
         return i;
     }
 
-    /** A category's icon in white on its own colour. */
-    ImageView badge(String category) {
+    /** A category's icon in white on its own colour. Categories I added show their first letter. */
+    View badge(String category) {
+        if (categoryIcon(category) == R.drawable.cat_other && !category.equals(Alert.OTHER)) {
+            TextView t = text(category.substring(0, category.offsetByCodePoints(0, 1)).toUpperCase(), 19, 0xFFFFFFFF, BOLD);
+            t.setGravity(Gravity.CENTER);
+            t.setBackground(shape(color(R.color.other), 12));
+            t.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+            return t;
+        }
         ImageView i = icon(categoryIcon(category), 0xFFFFFFFF, 40);
         i.setPadding(dp(9), dp(9), dp(9), dp(9));
         i.setBackground(shape(color(categoryColor(category)), 12));

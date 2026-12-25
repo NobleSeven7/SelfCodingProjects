@@ -3,6 +3,7 @@ package com.nobleseven.expenses;
 import android.app.DatePickerDialog;
 import android.app.Dialog;
 import android.app.NotificationManager;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -17,6 +18,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +74,7 @@ class Sheets {
         LinearLayout box = sheet("Menu");
         box.addView(ui.menuItem(R.drawable.ic_day_off, "Days off", "Holidays, when C1 adds nothing", v -> daysOff()));
         box.addView(ui.menuItem(R.drawable.ic_edit, "Edit budget", "Your income and what each line gets", v -> budget()));
+        box.addView(ui.menuItem(R.drawable.cat_other, "My categories", "Add, rename or remove your own", v -> categories()));
         box.addView(ui.menuItem(R.drawable.ic_wallet, "My own accounts", "Transfers to these aren't counted", v -> ownAccounts()));
         box.addView(ui.menuItem(R.drawable.ic_alerts, "Recent bank alerts", "What came in and how it was read", v -> alerts()));
         box.addView(ui.menuItem(R.drawable.ic_appearance, "Light or dark", db.appearance(), v -> appearance()));
@@ -141,26 +145,36 @@ class Sheets {
         EditText note = ui.field(box, "What I got (optional)", e.note, WORDS);
 
         box.addView(ui.text("Tap a category to save", 15, ui.color(R.color.ink), Ui.BOLD), ui.topMargin(18));
-        String[][] rows = {{Alert.C1, Alert.KFC, Alert.FUEL}, {Alert.SUBSCRIPTIONS, Alert.GYM, Alert.OTHER}};
-        for (String[] names : rows) {
+        // Checks the amount and copies what was typed into the payment, then goes on.
+        Consumer<Runnable> withDetails = next -> {
+            long paisa = Alert.toPaisa(amount.getText().toString());
+            if (paisa <= 0) {
+                details.setVisibility(View.VISIBLE);
+                amount.setError("Enter an amount above 0");
+                amount.requestFocus();
+                return;
+            }
+            e.paisa = paisa;
+            e.place = place.getText().toString().trim();
+            e.note = note.getText().toString().trim();
+            e.time = time[0];
+            next.run();
+        };
+        List<View> tiles = new ArrayList<>();
+        List<String> names = new ArrayList<>(Arrays.asList(Alert.C1, Alert.KFC, Alert.FUEL, Alert.SUBSCRIPTIONS, Alert.GYM, Alert.OTHER));
+        names.addAll(db.myCategories());
+        for (String name : names)
+            tiles.add(categoryTile(ui.badge(name), name, name.equals(e.category), v -> withDetails.accept(() -> finish(e, name))));
+        View plus = ui.icon(R.drawable.ic_add, ui.color(R.color.ink), 40);
+        plus.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
+        tiles.add(categoryTile(plus, "New", false, v -> withDetails.accept(() -> category(null, e))));
+        while (tiles.size() % 3 != 0) tiles.add(new View(a));
+        for (int i = 0; i < tiles.size(); i += 3) {
             LinearLayout line = ui.row();
-            for (String name : names) {
+            for (View tile : tiles.subList(i, i + 3)) {
                 LinearLayout.LayoutParams p = Ui.stretch();
                 p.setMargins(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3));
-                line.addView(categoryTile(name, name.equals(e.category), v -> {
-                    long paisa = Alert.toPaisa(amount.getText().toString());
-                    if (paisa <= 0) {
-                        details.setVisibility(View.VISIBLE);
-                        amount.setError("Enter an amount above 0");
-                        amount.requestFocus();
-                        return;
-                    }
-                    e.paisa = paisa;
-                    e.place = place.getText().toString().trim();
-                    e.note = note.getText().toString().trim();
-                    e.time = time[0];
-                    finish(e, name);
-                }), p);
+                line.addView(tile, p);
             }
             box.addView(line, ui.topMargin(3));
         }
@@ -181,11 +195,11 @@ class Sheets {
         }
     }
 
-    private View categoryTile(String name, boolean current, View.OnClickListener onClick) {
+    private View categoryTile(View badge, String name, boolean current, View.OnClickListener onClick) {
         LinearLayout tile = ui.column();
         tile.setGravity(Gravity.CENTER);
         tile.setPadding(ui.dp(2), ui.dp(12), ui.dp(2), ui.dp(10));
-        tile.addView(ui.badge(name));
+        tile.addView(badge);
         TextView label = ui.text(name, 14, ui.color(R.color.ink), Ui.BOLD);
         label.setGravity(Gravity.CENTER);
         label.setMaxLines(1);
@@ -194,7 +208,7 @@ class Sheets {
         p.height = Math.round(20 * a.getResources().getDisplayMetrics().scaledDensity);
         tile.addView(label, p);
         ui.tappable(tile, ui.color(current ? R.color.track : R.color.page), 16, onClick);
-        tile.setContentDescription(name + (current ? ", chosen now" : ""));
+        tile.setContentDescription(name.equals("New") ? "New category" : name + (current ? ", chosen now" : ""));
         return tile;
     }
 
@@ -218,6 +232,61 @@ class Sheets {
         row.addView(ui.text(e.paisa == 0 ? "No amount" : MainActivity.money(e.paisa), 16, ui.color(R.color.ink), Ui.BOLD));
         ui.tappable(row, 0, 14, v -> payment(e));
         return row;
+    }
+
+    // ---- My own categories ----
+
+    private void categories() {
+        LinearLayout box = sheet("My categories");
+        List<String> mine = db.myCategories();
+        box.addView(ui.body(mine.isEmpty() ? "Add a category for anything the usual ones don't cover, such as a trip or clothes."
+                : "Tap one to rename it, change its limit or remove it."));
+        for (String name : mine) {
+            LinearLayout row = ui.row();
+            row.setPadding(0, ui.dp(8), 0, ui.dp(8));
+            row.addView(ui.badge(name));
+            LinearLayout words = ui.column();
+            words.setPadding(ui.dp(14), 0, 0, 0);
+            words.addView(ui.text(name, 16, ui.color(R.color.ink), Ui.BOLD));
+            words.addView(ui.small(db.budget(name) == 0 ? "No limit" : MainActivity.money(db.budget(name)) + " a month"));
+            row.addView(words, Ui.stretch());
+            row.addView(ui.icon(R.drawable.ic_right, ui.color(R.color.grey), 24));
+            ui.tappable(row, 0, 14, v -> category(name, null));
+            box.addView(row, ui.topMargin(4));
+        }
+        box.addView(ui.primary("Add category", v -> category(null, null)), ui.topMargin(18));
+    }
+
+    /** Adds a category (old is null) or changes one. If a payment is waiting for it, saves that too. */
+    private void category(String old, Db.Entry payment) {
+        LinearLayout box = sheet(old == null ? "New category" : old);
+        EditText name = ui.field(box, "Name", old == null ? "" : old, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(20)});
+        long budget = old == null ? 0 : db.budget(old);
+        EditText limit = ui.field(box, "Limit a month (optional)", budget == 0 ? "" : MainActivity.plain(budget), Ui.MONEY);
+        box.addView(ui.small("Without a limit, it comes out of your spare money."), ui.topMargin(6));
+        box.addView(ui.primary(payment != null ? "Add and save payment" : old == null ? "Add category" : "Save category", v -> {
+            String typed = name.getText().toString().trim();
+            List<String> others = db.myCategories();
+            others.remove(old);
+            String problem = Budget.nameProblem(typed, others);
+            if (problem != null) {
+                name.setError(problem);
+                name.requestFocus();
+                return;
+            }
+            db.saveCategory(old, typed, Alert.toPaisa(limit.getText().toString()));
+            if (payment != null) finish(payment, typed);
+            else {
+                a.refresh();
+                categories();
+            }
+        }), ui.topMargin(18));
+        if (old != null) box.addView(ui.menuItem(R.drawable.ic_delete, "Remove category", "Its payments move to Other", v -> {
+            db.removeCategory(old);
+            a.refresh();
+            categories();
+        }), ui.topMargin(10));
     }
 
     // ---- Settings ----
@@ -249,7 +318,7 @@ class Sheets {
         box.addView(ui.body("Rupees a month, except C1 per day. What's left of your income is spare for Other."));
         Map<String, EditText> fields = new LinkedHashMap<>();
         LinearLayout line = null;
-        for (String name : Budget.DEFAULTS.keySet()) {
+        for (String name : db.budgetNames()) {
             if (fields.size() % 2 == 0) {
                 line = ui.row();
                 box.addView(line);

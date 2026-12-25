@@ -90,6 +90,13 @@ public class LogicTest {
         assertEquals("Fuel", Budget.lineFor("Fuel", "Google"));
     }
 
+    @Test public void newCategoryNames() {
+        assertNull(Budget.nameProblem("Trips", Collections.singletonList("Clothes")));
+        for (String bad : new String[]{"", "gym", "other", "Transfer", "clothes", "Claude"})
+            assertNotNull(bad, Budget.nameProblem(bad, Collections.singletonList("Clothes")));
+        assertFalse(Budget.isSubscription("Trips"));
+    }
+
     @Test public void friday() {
         LocalDate fri = LocalDate.of(2026, 12, 25);
         for (int i = -4; i <= 2; i++) assertEquals(fri, Rules.thisFriday(fri.plusDays(i)));

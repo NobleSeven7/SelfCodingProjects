@@ -19,6 +19,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -211,10 +212,11 @@ public class MainActivity extends Activity {
     private void showMonth() {
         List<Db.Entry> list = db.expenses(month.atDay(1), month.plusMonths(1).atDay(1));
         Map<String, Long> byCategory = new HashMap<>(), byLine = new HashMap<>();
-        long total = 0;
+        long total = 0, mine = 0;
         for (Db.Entry e : list) {
             total += e.paisa;
             byCategory.merge(e.category, e.paisa, Long::sum);
+            if (!Arrays.asList(CATEGORIES).contains(e.category)) mine += e.paisa;
             byLine.merge(Budget.lineFor(e.category, e.place), e.paisa, Long::sum);
         }
 
@@ -238,6 +240,7 @@ public class MainActivity extends Activity {
             parts[i] = byCategory.getOrDefault(CATEGORIES[i], 0L);
             colors[i] = ui.color(Ui.categoryColor(CATEGORIES[i]));
         }
+        parts[parts.length - 1] += mine; // my own categories share the grey part with Other
         bar(box, 16, 10, income, parts, colors);
 
         LinearLayout tabs = ui.row();
@@ -275,15 +278,22 @@ public class MainActivity extends Activity {
 
     private void showBudget(LinearLayout box, Map<String, Long> byCategory, Map<String, Long> byLine) {
         long spare = db.budget(Budget.INCOME), subscriptions = 0;
-        for (String name : Budget.DEFAULTS.keySet()) {
+        for (String name : db.budgetNames()) {
             if (!Budget.isLine(name)) continue;
             spare -= db.budget(name);
             if (Budget.isSubscription(name)) subscriptions += db.budget(name);
         }
-        for (String c : CATEGORIES) {
+        long planned = Math.max(0, spare);
+        List<String> names = new ArrayList<>(Arrays.asList(CATEGORIES));
+        for (String name : db.myCategories()) {
+            names.add(names.size() - 1, name); // Other stays last
+            if (db.budget(name) == 0) planned -= byCategory.getOrDefault(name, 0L); // no limit, so it uses up the spare
+        }
+        for (String c : names) {
             boolean group = c.equals(Alert.SUBSCRIPTIONS);
-            long budget = group ? subscriptions : c.equals(Alert.OTHER) ? Math.max(0, spare) : db.budget(c);
+            long budget = group ? subscriptions : c.equals(Alert.OTHER) ? Math.max(0, planned) : db.budget(c);
             long spent = byCategory.getOrDefault(c, 0L), left = budget - spent;
+            boolean noLimit = budget == 0 && db.myCategories().contains(c);
 
             LinearLayout row = ui.row();
             row.setPadding(0, ui.dp(10), 0, ui.dp(10));
@@ -292,12 +302,12 @@ public class MainActivity extends Activity {
             words.setPadding(ui.dp(14), 0, 0, 0);
             LinearLayout top = ui.row();
             top.addView(ui.text(c, 16, ui.color(R.color.ink), Ui.BOLD), Ui.stretch());
-            top.addView(ui.text(rupees(Math.abs(left)) + (left < 0 ? " over" : " left"), 16,
-                    ui.color(left < 0 ? R.color.bad : R.color.ink), Ui.BOLD));
+            top.addView(ui.text(noLimit ? rupees(spent) + " spent" : rupees(Math.abs(left)) + (left < 0 ? " over" : " left"), 16,
+                    ui.color(left < 0 && !noLimit ? R.color.bad : R.color.ink), Ui.BOLD));
             words.addView(top);
-            bar(words, 6, 6, budget, new long[]{spent}, new int[]{ui.color(Ui.categoryColor(c))});
-            TextView detail = ui.small(rupees(spent) + " of " + rupees(budget)
-                    + (c.equals(Alert.OTHER) ? ", what your plan leaves spare" : ""));
+            if (!noLimit) bar(words, 6, 6, budget, new long[]{spent}, new int[]{ui.color(Ui.categoryColor(c))});
+            TextView detail = ui.small(noLimit ? "No limit, comes out of your spare" : rupees(spent) + " of " + rupees(budget)
+                    + (c.equals(Alert.OTHER) ? " spare" : ""));
             words.addView(detail, ui.topMargin(5));
             row.addView(words, Ui.stretch());
             if (group) {
