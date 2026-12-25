@@ -31,7 +31,7 @@ Open the menu, tap **Recent bank alerts**, then **Test with a pasted alert**. Pa
 
 > PKR 280.00 sent to C1 CAFE from your Askari A/C ****1000 on 18-Dec-2026 via RAAST Tx ID 352613339244
 
-A notification should ask what it was. Tap **C1**, and C1 should drop by Rs 280. To undo it, open the **Payments** tab, tap the payment and choose **Not an expense**.
+A notification should ask what it was. Tap **C1**, and C1 should drop by Rs 280. To take it back, tap **Undo** in the message at the bottom. Later on, open the **Payments** tab, tap the payment and choose **Not an expense**.
 
 **Recent bank alerts** shows every alert the app saw and how it read it. Login codes are never stored.
 
@@ -50,6 +50,6 @@ A notification should ask what it was. Tap **C1**, and C1 should drop by Rs 280.
 | `WeekView.java`, `BarView.java` | The week chart and the budget bars |
 | `Ui.java` | Shared text, buttons and icons |
 
-Colours are in `app/src/main/res/values/colors.xml`, with dark ones in `values-night`. The font is [Archivo](https://github.com/Omnibus-Type/Archivo) (see `FONT-LICENSE.txt`) and the icons are Google's Material Symbols (Apache 2.0).
+Colours are in `app/src/main/res/values/colors.xml`, with dark ones in `values-night`. Movements are in `res/anim`, `res/animator` and `res/interpolator`. The font is [Archivo](https://github.com/Omnibus-Type/Archivo) (see `FONT-LICENSE.txt`) and the icons are Google's Material Symbols (Apache 2.0).
 
 To build it, open this folder in Android Studio and press Run. An app built on another computer is signed differently, so Android makes you uninstall the old one first, which deletes its data.

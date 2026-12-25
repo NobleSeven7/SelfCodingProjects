@@ -1,0 +1,3 @@
+<!-- Leaving is quicker than arriving, so closing never feels slow. -->
+<translate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fromYDelta="0" android:toYDelta="100%" android:duration="200" android:interpolator="@interpolator/sheet" />

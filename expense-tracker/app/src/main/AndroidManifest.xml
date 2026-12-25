@@ -20,8 +20,10 @@
         android:label="Expenses"
         android:theme="@style/AppTheme">
 
+        <!-- configChanges: turning the phone keeps an open panel and what was typed in it. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
             android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">

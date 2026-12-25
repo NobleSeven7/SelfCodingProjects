@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -38,7 +39,8 @@ public class MainActivity extends Activity {
     private Db db;
     private Ui ui;
     private Sheets sheets;
-    private LinearLayout page;
+    private LinearLayout page, messageBar;
+    private final Runnable hideMessage = this::hideMessage;
     private YearMonth month = YearMonth.now();
     private int tab = 0;
     private boolean showSubscriptions = false;
@@ -68,6 +70,13 @@ public class MainActivity extends Activity {
 
         LinearLayout bottom = ui.column();
         bottom.setPadding(ui.dp(20), 0, ui.dp(20), ui.dp(12));
+        messageBar = ui.row();
+        messageBar.setPadding(ui.dp(18), ui.dp(4), ui.dp(6), ui.dp(4));
+        messageBar.setMinimumHeight(ui.dp(56));
+        messageBar.setBackground(ui.shape(ui.color(R.color.hero), 16));
+        messageBar.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        messageBar.setVisibility(View.GONE);
+        bottom.addView(messageBar, ui.topMargin(10));
         bottom.addView(ui.primary("Add expense", v -> sheets.newPayment()));
         screen.addView(bottom);
         screen.setBackgroundColor(ui.color(R.color.page));
@@ -101,6 +110,39 @@ public class MainActivity extends Activity {
         Db.onChange = null;
     }
 
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        sheets.close();
+    }
+
+    /** Says what just happened, above the Add button. undo can be null. */
+    void message(String text, Runnable undo) {
+        messageBar.removeCallbacks(hideMessage);
+        messageBar.animate().cancel();
+        messageBar.removeAllViews();
+        messageBar.addView(ui.text(text, 15, 0xFFFFFFFF, Ui.BOLD), Ui.stretch());
+        if (undo != null) {
+            TextView button = ui.button("Undo", 0xFFFFC94D, 0, v -> {
+                hideMessage();
+                undo.run();
+            });
+            messageBar.addView(button, new LinearLayout.LayoutParams(-2, -2));
+        }
+        if (messageBar.getVisibility() != View.VISIBLE) {
+            messageBar.setVisibility(View.VISIBLE);
+            messageBar.setAlpha(0);
+            messageBar.setTranslationY(ui.dp(16));
+        }
+        messageBar.animate().alpha(1).translationY(0).setDuration(250).setInterpolator(ui.easeOut);
+        messageBar.postDelayed(hideMessage, 7000);
+    }
+
+    private void hideMessage() {
+        messageBar.removeCallbacks(hideMessage);
+        messageBar.animate().alpha(0).setDuration(150).setInterpolator(ui.easeOut)
+                .withEndAction(() -> messageBar.setVisibility(View.GONE));
+    }
+
     void refresh() {
         page.removeAllViews();
         showWeek(LocalDate.now());
@@ -130,10 +172,9 @@ public class MainActivity extends Activity {
 
         LinearLayout top = ui.row();
         top.addView(ui.text("C1 today", 17, white, Ui.BOLD), Ui.stretch());
-        ImageView menu = ui.iconButton(R.drawable.ic_more, "Menu", white, v -> sheets.menu());
-        ((LinearLayout.LayoutParams) menu.getLayoutParams()).setMarginEnd(-ui.dp(12));
-        top.addView(menu);
-        panel.addView(top);
+        top.addView(ui.iconButton(R.drawable.ic_more, "Menu", white, v -> sheets.menu()));
+        panel.setClipToPadding(false);
+        panel.addView(top, ui.toEdge());
 
         TextView number = ui.text(money(Math.abs(left)) + (left < 0 ? " over" : " left"), 46, white, Ui.DISPLAY);
         number.setMaxLines(1);
@@ -222,13 +263,19 @@ public class MainActivity extends Activity {
 
         LinearLayout box = ui.column();
         box.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), 0);
+        box.setClipToPadding(false);
         page.addView(box);
 
         LinearLayout header = ui.row();
         header.addView(ui.heading(MONTH.format(month)), Ui.stretch());
         header.addView(ui.iconButton(R.drawable.ic_left, "Previous month", ui.color(R.color.ink), v -> changeMonth(-1)));
-        header.addView(ui.iconButton(R.drawable.ic_right, "Next month", ui.color(R.color.ink), v -> changeMonth(1)));
-        box.addView(header);
+        ImageView next = ui.iconButton(R.drawable.ic_right, "Next month", ui.color(R.color.ink), v -> changeMonth(1));
+        if (!month.isBefore(YearMonth.now())) { // nothing to see in the future
+            next.setEnabled(false);
+            next.setAlpha(0.35f);
+        }
+        header.addView(next);
+        box.addView(header, ui.toEdge());
 
         long income = db.budget(Budget.INCOME), left = income - total;
         box.addView(ui.text(rupees(Math.abs(left)) + (left < 0 ? " over" : " left"), 28,
@@ -243,26 +290,60 @@ public class MainActivity extends Activity {
         parts[parts.length - 1] += mine; // my own categories share the grey part with Other
         bar(box, 16, 10, income, parts, colors);
 
-        LinearLayout tabs = ui.row();
-        tabs.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
-        tabs.setBackground(ui.shape(ui.color(R.color.track), 26));
+        LinearLayout content = ui.column();
+        Runnable fill = () -> {
+            content.removeAllViews();
+            if (tab == 0) showBudget(content, byCategory, byLine);
+            else if (tab == 1) showPayments(content, list);
+            else showPlaces(content, list);
+        };
+        box.addView(tabs(() -> {
+            fill.run();
+            ui.fadeIn(content);
+        }), ui.topMargin(18));
+        box.addView(content, ui.topMargin(8));
+        fill.run();
+    }
+
+    /** The Budget, Payments and Places switch. The light shape behind the chosen one slides across. */
+    private View tabs(Runnable onChange) {
+        FrameLayout switcher = new FrameLayout(this);
+        switcher.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
+        switcher.setBackground(ui.shape(ui.color(R.color.track), 26));
+        View chosen = new View(this);
+        chosen.setBackground(ui.shape(ui.color(R.color.sheet), 26));
+        switcher.addView(chosen, new FrameLayout.LayoutParams(0, -1));
+
+        LinearLayout names = ui.row();
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
-            TextView t = ui.button(TABS[i], ui.color(i == tab ? R.color.ink : R.color.grey), i == tab ? ui.color(R.color.sheet) : 0, v -> {
+            TextView t = ui.button(TABS[i], ui.color(i == tab ? R.color.ink : R.color.grey), 0, v -> {
+                if (index == tab) return;
                 tab = index;
-                refresh();
+                for (int k = 0; k < TABS.length; k++) {
+                    ((TextView) names.getChildAt(k)).setTextColor(ui.color(k == tab ? R.color.ink : R.color.grey));
+                    names.getChildAt(k).setSelected(k == tab);
+                }
+                chosen.animate().translationX(names.getWidth() * tab / 3f).setDuration(200).setInterpolator(ui.easeOut);
+                onChange.run();
             });
             t.setTextSize(15);
             t.setPadding(0, 0, 0, 0);
             t.setMinHeight(ui.dp(48));
             t.setSelected(i == tab);
-            tabs.addView(t, Ui.stretch());
+            names.addView(t, Ui.stretch());
         }
-        box.addView(tabs, ui.topMargin(18));
-
-        if (tab == 0) showBudget(box, byCategory, byLine);
-        else if (tab == 1) showPayments(box, list);
-        else showPlaces(box, list);
+        switcher.addView(names);
+        // The shape is a third of the switch, which is only known once it is on the screen.
+        names.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (r - l == oldR - oldL) return;
+            chosen.post(() -> {
+                chosen.getLayoutParams().width = (r - l) / 3;
+                chosen.setTranslationX((r - l) * tab / 3f);
+                chosen.requestLayout();
+            });
+        });
+        return switcher;
     }
 
     private void changeMonth(int step) {
@@ -310,19 +391,26 @@ public class MainActivity extends Activity {
                     + (c.equals(Alert.OTHER) ? " spare" : ""));
             words.addView(detail, ui.topMargin(5));
             row.addView(words, Ui.stretch());
-            if (group) {
-                ImageView arrow = ui.icon(R.drawable.ic_right, ui.color(R.color.grey), 24);
-                arrow.setRotation(showSubscriptions ? -90 : 90);
-                row.addView(arrow);
-                ui.tappable(row, 0, 14, v -> {
-                    showSubscriptions = !showSubscriptions;
-                    refresh();
-                });
-                row.setContentDescription((showSubscriptions ? "Hide" : "Show") + " each subscription. "
-                        + rupees(spent) + " of " + rupees(budget) + " spent.");
-            }
             box.addView(row);
-            if (group && showSubscriptions) showEachSubscription(box, byLine);
+            if (!group) continue;
+
+            // Subscriptions opens to show each one.
+            LinearLayout each = ui.column();
+            showEachSubscription(each, byLine);
+            each.setVisibility(showSubscriptions ? View.VISIBLE : View.GONE);
+            box.addView(each);
+            ImageView arrow = ui.icon(R.drawable.ic_right, ui.color(R.color.grey), 24);
+            arrow.setRotation(showSubscriptions ? -90 : 90);
+            row.addView(arrow);
+            String about = " each subscription. " + rupees(spent) + " of " + rupees(budget) + " spent.";
+            ui.tappable(row, 0, 14, v -> {
+                showSubscriptions = !showSubscriptions;
+                arrow.animate().rotation(showSubscriptions ? -90 : 90).setDuration(200).setInterpolator(ui.easeOut);
+                each.setVisibility(showSubscriptions ? View.VISIBLE : View.GONE);
+                ui.fadeIn(each);
+                row.setContentDescription((showSubscriptions ? "Hide" : "Show") + about);
+            });
+            row.setContentDescription((showSubscriptions ? "Hide" : "Show") + about);
         }
         if (spare < 0) box.addView(ui.text("Your budget adds up to " + rupees(-spare) + " more than your income.",
                 14, ui.color(R.color.bad), Ui.REGULAR));

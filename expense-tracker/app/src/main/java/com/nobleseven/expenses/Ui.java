@@ -1,5 +1,6 @@
 package com.nobleseven.expenses;
 
+import android.animation.AnimatorInflater;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
@@ -7,6 +8,10 @@ import android.graphics.drawable.RippleDrawable;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.animation.AnimationUtils;
+import android.view.animation.Interpolator;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -16,8 +21,12 @@ import android.widget.TextView;
 class Ui {
     static final int REGULAR = R.font.archivo_regular, BOLD = R.font.archivo_bold, DISPLAY = R.font.archivo_display;
     final Context c;
+    final Interpolator easeOut;
 
-    Ui(Context c) { this.c = c; }
+    Ui(Context c) {
+        this.c = c;
+        easeOut = AnimationUtils.loadInterpolator(c, R.interpolator.ease_out);
+    }
 
     int dp(float n) { return Math.round(n * c.getResources().getDisplayMetrics().density); }
     int color(int id) { return c.getColor(id); }
@@ -76,6 +85,7 @@ class Ui {
         t.setTextColor(colorValue);
         t.setTypeface(c.getResources().getFont(font));
         t.setFontFeatureSettings("tnum"); // digits line up in columns
+        if (size <= 16) t.setLineSpacing(dp(3), 1);
         return t;
     }
 
@@ -101,6 +111,26 @@ class Ui {
         v.setOnClickListener(onClick);
         v.setClickable(true);
         v.setFocusable(true);
+        v.setStateListAnimator(AnimatorInflater.loadStateListAnimator(c, R.animator.press));
+        v.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Button.class.getName()); // a screen reader then says "button"
+            }
+        });
+    }
+
+    /** Shows new content with a short fade instead of a jump. */
+    void fadeIn(View v) {
+        v.setAlpha(0);
+        v.animate().alpha(1).setDuration(150).setInterpolator(easeOut);
+    }
+
+    /** For a title row that ends in an icon button: the icon lines up with the edge, and the button keeps its full size. */
+    LinearLayout.LayoutParams toEdge() {
+        LinearLayout.LayoutParams p = topMargin(0);
+        p.setMarginEnd(-dp(12));
+        return p;
     }
 
     ImageView icon(int drawable, int colorValue, int size) {
