@@ -1,0 +1,24 @@
+<resources>
+    <!-- Category colours are taken from Pakistani banknotes: 5,000 mustard, 1,000 blue, 100 red, 50 purple, 500 green. -->
+    <color name="fuel">#A87400</color>
+    <color name="c1">#2A5BD7</color>
+    <color name="kfc">#C8322F</color>
+    <color name="subscriptions">#7A3FB5</color>
+    <color name="gym">#1E8A5A</color>
+    <color name="other">#646C8A</color>
+
+    <color name="page">#F1F3FA</color>
+    <color name="sheet">#FFFFFF</color>
+    <color name="track">#E1E5F1</color>
+    <color name="ink">#161C38</color>
+    <color name="grey">#565E7C</color>
+    <color name="bad">#B3261E</color>
+    <color name="ask">#FFE7AE</color>
+    <color name="on_ask">#3A2A00</color>
+
+    <!-- The top panel: blue while C1 is fine, red when it is overspent. -->
+    <color name="hero">#1D3F9E</color>
+    <!-- Main buttons. -->
+    <color name="action">#1D3F9E</color>
+    <color name="hero_over">#9B231E</color>
+</resources>

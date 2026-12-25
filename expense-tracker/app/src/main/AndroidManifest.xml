@@ -16,7 +16,7 @@
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_backup"
-        android:icon="@drawable/icon"
+        android:icon="@mipmap/icon"
         android:label="Expenses"
         android:theme="@style/AppTheme">
 
